@@ -1,0 +1,41 @@
+:root {
+  font: 1rem/1.55 system-ui, sans-serif;
+  color: #f0f4f3;
+  background: #101715;
+  color-scheme: dark;
+  --muted: #becdc7;
+  --accent: #a3f2cf;
+  --border: #3a5148;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; }
+a { color: var(--accent); text-underline-offset: .24em; }
+:where(a, input):focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
+
+.frame { width: min(60rem, calc(100% - 2.5rem)); margin: auto; }
+header { display: flex; padding-block: 1.15rem; justify-content: space-between; border-bottom: 1px solid var(--border); }
+header strong { letter-spacing: .025em; }
+.intro { padding-block: clamp(2.5rem, 8vw, 5rem) 2rem; }
+h1, h2, p { margin: 0; }
+h1 { font-size: clamp(2.4rem, 7vw, 4.65rem); line-height: 1.05; letter-spacing: -.055em; }
+h2 { font-size: 1.35rem; letter-spacing: -.025em; }
+p { color: var(--muted); }
+.intro p { margin-top: 1rem; max-width: 39rem; font-size: 1.08rem; }
+
+.panel { padding: clamp(1.15rem, 4vw, 2rem); background: #19241f; border: 1px solid var(--border); border-radius: .75rem; }
+.section-head { margin-bottom: 1rem; }
+label { display: block; color: var(--muted); font-size: .94rem; }
+input { font: inherit; margin: .35rem 0 1rem; width: min(100%, 28rem); padding: .6rem .8rem; border-radius: .35rem; border: 1px solid #6b8378; background: #101715; }
+input:disabled { opacity: .7; }
+#results { display: grid; padding: 0; margin: 0; list-style: none; }
+#results li { border-top: 1px solid var(--border); padding-block: .9rem; display: flex; flex-wrap: wrap; align-items: center; gap: .65rem 1rem; }
+#results li:first-child { margin-top: .9rem; }
+#results a { margin-left: auto; }
+code { display: block; overflow-wrap: anywhere; color: var(--muted); }
+
+.setup { display: flex; flex-wrap: wrap; align-items: end; gap: 1rem 2rem; padding-block: 2rem 3rem; }
+.setup > div:first-child { flex: 1 1 22rem; }
+.setup p { margin-top: .3rem; }
+.actions { display: flex; flex-wrap: wrap; gap: .75rem 1rem; align-items: center; }
+.button { display: inline-block; padding: .55rem .85rem; border-radius: .35rem; color: #10251c; background: var(--accent); text-decoration: none; font-weight: 650; }

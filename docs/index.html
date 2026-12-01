@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; form-action 'none'; base-uri 'none'">
+  <title>Catalogue de shaders · VKtory</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="frame">
+    <strong>VKtory</strong>
+    <a href="https://github.com/firefloc/vktory-shader-index">Dépôt GitHub</a>
+  </header>
+  <main class="frame">
+    <section class="intro">
+      <h1>Catalogue de shaders</h1>
+      <p>Téléchargez l’index de pipelines correspondant à la version de votre jeu. VKtory l’utilise pour préparer les pipelines plus tôt.</p>
+    </section>
+    <section class="panel" aria-labelledby="catalogue-title">
+      <div class="section-head">
+        <h2 id="catalogue-title">Index publiés</h2>
+      </div>
+      <label for="filter">Filtrer par Title ID ou par empreinte</label>
+      <input id="filter" type="search" placeholder="Saisir un identifiant" spellcheck="false" disabled>
+      <p id="status" role="status">Chargement du catalogue…</p>
+      <ul id="results"></ul>
+    </section>
+    <section aria-labelledby="setup-title" class="setup">
+      <div>
+        <h2 id="setup-title">Dans VKtory</h2>
+        <p>Activez le téléchargement au démarrage dans le menu <b>Shaders</b> pour récupérer l’index correspondant à votre jeu.</p>
+      </div>
+      <div class="actions">
+        <a href="https://github.com/firefloc/vktory-shader-index#t%C3%A9l%C3%A9charger-dans-vktory">Configurer le téléchargement</a>
+        <a class="button" href="https://github.com/firefloc/vktory-shader-index#proposer-des-cl%C3%A9s">Proposer des clés</a>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
