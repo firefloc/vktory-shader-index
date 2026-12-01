@@ -1,16 +1,23 @@
 #!/usr/bin/env python3
 """Check or merge a VKtory v1 index for the exact executable build."""
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import re
 import sys
+from urllib.error import URLError
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 ROOT = Path(__file__).resolve().parent
 PUBLIC = ROOT / "docs" / "v1" / "index"
 CATALOGUE = ROOT / "docs" / "catalogue.json"
 LIMIT = 2 * 1024 * 1024
 MAX_KEYS = 50_000
+ISSUE_MAX_KEYS = 1_750
+ISSUE_LIMIT = 256 * 1024
+ISSUE_TIMEOUT = 10
+ISSUE_URL = "https://api.github.com/repos/firefloc/vktory-shader-index/issues/{}"
 
 
 def unique_pairs(items):
@@ -58,10 +65,9 @@ def allowed_builds():
     return allowed
 
 
-def manifest(path):
-    obj = read_json(path)
+def validate_manifest(obj):
     if not isinstance(obj, dict) or set(obj) != {"version", "title_id", "build", "keys"}:
-        raise ValueError(f"{path.name} comporte des champs invalides")
+        raise ValueError("le manifeste comporte des champs invalides")
     if type(obj["version"]) is not int or obj["version"] != 1:
         raise ValueError("version de manifeste invalide")
     pair = identity(obj)
@@ -70,6 +76,10 @@ def manifest(path):
             or not all(hex_string(key, 32) for key in keys) or keys != sorted(set(keys))):
         raise ValueError("liste de clés invalide")
     return pair, set(keys)
+
+
+def manifest(path):
+    return validate_manifest(read_json(path))
 
 
 def build_catalogue(allowed):
@@ -90,6 +100,10 @@ def build_catalogue(allowed):
 
 def merge(path, allowed):
     pair, keys = manifest(path)
+    merge_keys(pair, keys, allowed)
+
+
+def merge_keys(pair, keys, allowed):
     if pair not in allowed:
         raise ValueError("version hors registre")
     if CATALOGUE.is_symlink():
@@ -110,17 +124,75 @@ def merge(path, allowed):
     print(f"{output.relative_to(ROOT)} · {len(keys)} clés")
 
 
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def fetch_issue(number):
+    request = Request(ISSUE_URL.format(number), headers={
+        "Accept": "application/vnd.github+json", "User-Agent": "vktory-shader-index",
+    })
+    try:
+        with build_opener(NoRedirect).open(request, timeout=ISSUE_TIMEOUT) as response:
+            raw = response.read(ISSUE_LIMIT + 1)
+        if len(raw) > ISSUE_LIMIT:
+            raise ValueError("réponse GitHub trop volumineuse")
+        return json.loads(raw.decode("utf-8"), object_pairs_hook=unique_pairs)
+    except (URLError, OSError, UnicodeError, json.JSONDecodeError, RecursionError):
+        raise ValueError("lecture de l’issue GitHub impossible") from None
+
+
+def merge_issue(number, expected_sha256, allowed):
+    if not isinstance(number, int) or isinstance(number, bool) or number <= 0:
+        raise ValueError("numéro d’issue invalide")
+    if not hex_string(expected_sha256, 64):
+        raise ValueError("empreinte SHA-256 relue invalide")
+    issue = fetch_issue(number)
+    if (not isinstance(issue, dict) or issue.get("state") != "open"
+            or "pull_request" in issue):
+        raise ValueError("issue ouverte requise")
+    title, body = issue.get("title"), issue.get("body")
+    match = re.fullmatch(r"VKtory shader index: ([0-9a-f]{64})", title) if isinstance(title, str) else None
+    if not match or not isinstance(body, str) or not body.startswith("```json\n"):
+        raise ValueError("titre ou corps d’issue invalide")
+    if body.endswith("```\n"):
+        payload = body[8:-4]
+    elif body.endswith("```"):
+        payload = body[8:-3]
+    else:
+        raise ValueError("corps d’issue invalide")
+    try:
+        raw = payload.encode("utf-8")
+        obj = json.loads(payload, object_pairs_hook=unique_pairs)
+        pair, keys = validate_manifest(obj)
+        canonical = json.dumps({"version": 1, "title_id": pair[0], "build": pair[1],
+                                "keys": sorted(keys)}, separators=(",", ":")) + "\n"
+        if payload != canonical or len(keys) > ISSUE_MAX_KEYS:
+            raise ValueError("manifeste d’issue invalide")
+        if hashlib.sha256(raw).hexdigest() != match.group(1) or match.group(1) != expected_sha256:
+            raise ValueError("empreinte d’issue invalide")
+    except (UnicodeError, json.JSONDecodeError, RecursionError):
+        raise ValueError("manifeste d’issue invalide") from None
+    merge_keys(pair, keys, allowed)
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("check")
     merge_args = sub.add_parser("merge")
     merge_args.add_argument("export", type=Path)
+    issue_args = sub.add_parser("merge-issue")
+    issue_args.add_argument("number", type=int)
+    issue_args.add_argument("--sha256", required=True, help="empreinte SHA-256 relue")
     args = parser.parse_args()
     try:
         allowed = allowed_builds()
         if args.command == "merge":
             merge(args.export, allowed)
+        elif args.command == "merge-issue":
+            merge_issue(args.number, args.sha256, allowed)
         else:
             actual = build_catalogue(allowed)
             if CATALOGUE.is_symlink() or CATALOGUE.read_text(encoding="utf-8") != actual:

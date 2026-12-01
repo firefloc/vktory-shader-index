@@ -1,3 +1,4 @@
+import hashlib
 import json
 from pathlib import Path
 import tempfile
@@ -74,6 +75,62 @@ class CatalogueTest(unittest.TestCase):
         (folder / f"{self.build}.json").symlink_to(self.export)
         with self.assertRaisesRegex(ValueError, "fichier ordinaire"):
             catalogue.merge(self.export, self.allowed)
+
+    def issue(self, **fields):
+        data = {"version": 1, "title_id": self.title, "build": self.build, "keys": ["1" * 32]}
+        data.update(fields)
+        payload = json.dumps(data, separators=(",", ":")) + "\n"
+        return {"state": "open", "title": "VKtory shader index: " + hashlib.sha256(payload.encode()).hexdigest(),
+                "body": "```json\n" + payload + "```\n"}
+
+    def test_merge_reviewed_issue(self):
+        issue = self.issue()
+        with patch.object(catalogue, "fetch_issue", return_value=issue):
+            catalogue.merge_issue(7, issue["title"][-64:], self.allowed)
+        self.assertEqual(catalogue.manifest(self.public / self.title / f"{self.build}.json")[1], {"1" * 32})
+
+    def test_edited_issue_cannot_replace_reviewed_payload(self):
+        reviewed = self.issue()
+        edited = self.issue(keys=["2" * 32])
+        with patch.object(catalogue, "fetch_issue", return_value=edited):
+            with self.assertRaisesRegex(ValueError, "empreinte"):
+                catalogue.merge_issue(7, reviewed["title"][-64:], self.allowed)
+        self.assertFalse(self.public.exists())
+
+    def test_reviewed_digest_must_be_lowercase_sha256(self):
+        with patch.object(catalogue, "fetch_issue") as fetch:
+            for digest in ("A" * 64, "a" * 63, "g" * 64):
+                with self.subTest(digest=digest), self.assertRaises(ValueError):
+                    catalogue.merge_issue(7, digest, self.allowed)
+            fetch.assert_not_called()
+
+    def test_issue_rejections_do_not_write(self):
+        good = self.issue()
+        cases = [
+            {**good, "title": "VKtory shader index: " + "0" * 64},
+            {**good, "body": good["body"] + "extra"},
+            self.issue(build="b" * 64),
+            {**good, "state": "closed"},
+            {**good, "pull_request": {}},
+            self.issue(keys=[f"{n:032x}" for n in range(1751)]),
+            self.issue(keys=["1" * 32, "1" * 32]),
+        ]
+        for issue in cases:
+            with self.subTest(case=cases.index(issue)):
+                with patch.object(catalogue, "fetch_issue", return_value=issue):
+                    with self.assertRaises(ValueError):
+                        catalogue.merge_issue(7, issue["title"][-64:], self.allowed)
+                self.assertFalse(self.public.exists())
+
+    def test_issue_rejects_noncanonical_json_and_duplicate_fields(self):
+        for payload in ['{"version":1,"version":1}\n',
+                        json.dumps({"keys": ["1" * 32], "build": self.build,
+                                    "title_id": self.title, "version": 1}, separators=(",", ":")) + "\n"]:
+            issue = {"state": "open", "title": "VKtory shader index: " + hashlib.sha256(payload.encode()).hexdigest(),
+                     "body": "```json\n" + payload + "```"}
+            with patch.object(catalogue, "fetch_issue", return_value=issue):
+                with self.assertRaises(ValueError):
+                    catalogue.merge_issue(7, issue["title"][-64:], self.allowed)
 
     def test_empty_catalogue(self):
         self.assertEqual(catalogue.build_catalogue(set()), "[]\n")
