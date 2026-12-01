@@ -1,0 +1,3 @@
+# OpenSSH allowed signers. Provision the verifier on a trusted host before enabling publication.
+# Principal for each approved public key: vktory-index-verifier
+vktory-index-verifier namespaces="shader-index-v1@vktory" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAINYuUMWB/vKMhP0VFCUw5KxpXV1BChMJ2OHKpo09Un

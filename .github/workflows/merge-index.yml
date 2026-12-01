@@ -1,0 +1,67 @@
+name: Fusionner un index certifié
+on:
+  workflow_dispatch:
+    inputs:
+      pull_request:
+        description: Numéro de la pull request d’index
+        required: true
+        type: string
+      certified_head:
+        description: SHA complet du commit attesté
+        required: true
+        type: string
+      signature:
+        description: Attestation du vérificateur de confiance en base64
+        required: true
+        type: string
+
+permissions: {}
+concurrency:
+  group: merge-catalogue
+  cancel-in-progress: false
+
+jobs:
+  merge-index:
+    if: github.repository == 'firefloc/vktory-shader-index' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: read
+      pages: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Vérifier l’attestation et fusionner le commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ inputs.pull_request }}
+          CERTIFIED_SHA: ${{ inputs.certified_head }}
+          SIGNATURE: ${{ inputs.signature }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! $PR =~ ^[1-9][0-9]{0,9}$ || ! $CERTIFIED_SHA =~ ^[0-9a-f]{40}$ ]]; then
+              echo 'Numéro de PR ou SHA invalide.' >&2
+              exit 1
+          fi
+          endpoint="repos/$GITHUB_REPOSITORY/pulls/$PR"
+          gh api "$endpoint" | jq -e --arg sha "$CERTIFIED_SHA" '
+              .state == "open" and (.draft == false) and .base.ref == "main" and .head.sha == $sha
+          ' >/dev/null
+          base=$(git rev-parse HEAD)
+          # On inspecte les objets Git. Le code exécuté reste le checkout de main.
+          git fetch --no-tags --no-recurse-submodules origin "refs/pull/$PR/head"
+          test "$(git rev-parse FETCH_HEAD)" = "$CERTIFIED_SHA"
+          python3 -B merge_index.py verify "$PR" "$base" "$CERTIFIED_SHA" \
+              --signature "$SIGNATURE" --allowed-signers .github/approved-index-verifiers
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$base"
+          # The verified head is a single direct child of base. A non-forced update rejects
+          # a competing forward change of main and can only publish the attested tree.
+          gh api --method PATCH "repos/$GITHUB_REPOSITORY/git/refs/heads/main" \
+              -f "sha=$CERTIFIED_SHA" -F force=false >/dev/null
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$CERTIFIED_SHA"
+          gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds" --jq .status

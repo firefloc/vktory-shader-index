@@ -83,6 +83,27 @@ class CatalogueTest(unittest.TestCase):
         return {"state": "open", "title": "VKtory shader index: " + hashlib.sha256(payload.encode()).hexdigest(),
                 "body": "```json\n" + payload + "```\n"}
 
+    def test_candidate_export_is_exclusive_and_outside_checkout(self):
+        issue = self.issue()
+        with tempfile.TemporaryDirectory() as external:
+            output = Path(external) / "candidate.json"
+            with patch.object(catalogue, "fetch_issue", return_value=issue):
+                with self.assertRaises(ValueError):
+                    catalogue.candidate_issue(7, "0" * 64, output)
+                self.assertFalse(output.exists())
+                catalogue.candidate_issue(7, issue["title"][-64:], output)
+                self.assertEqual(output.read_text(), issue["body"][8:-4])
+                with self.assertRaises(FileExistsError):
+                    catalogue.candidate_issue(7, issue["title"][-64:], output)
+                with self.assertRaises(ValueError):
+                    catalogue.candidate_issue(7, issue["title"][-64:], self.root / "candidate.json")
+                link = Path(external) / "checkout"
+                link.symlink_to(self.root, target_is_directory=True)
+                with self.assertRaises(ValueError):
+                    catalogue.candidate_issue(7, issue["title"][-64:], link / "candidate.json")
+        self.assertFalse(self.public.exists())
+        self.assertFalse(self.summary.exists())
+
     def test_merge_reviewed_issue(self):
         issue = self.issue()
         with patch.object(catalogue, "fetch_issue", return_value=issue):

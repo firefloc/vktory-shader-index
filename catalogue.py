@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import sys
@@ -144,7 +145,7 @@ def fetch_issue(number):
         raise ValueError("lecture de l’issue GitHub impossible") from None
 
 
-def merge_issue(number, expected_sha256, allowed):
+def issue_payload(number, expected_sha256):
     if not isinstance(number, int) or isinstance(number, bool) or number <= 0:
         raise ValueError("numéro d’issue invalide")
     if not hex_string(expected_sha256, 64):
@@ -175,7 +176,25 @@ def merge_issue(number, expected_sha256, allowed):
             raise ValueError("empreinte d’issue invalide")
     except (UnicodeError, json.JSONDecodeError, RecursionError):
         raise ValueError("manifeste d’issue invalide") from None
+    return raw, pair, keys
+
+
+def merge_issue(number, expected_sha256, allowed):
+    _, pair, keys = issue_payload(number, expected_sha256)
     merge_keys(pair, keys, allowed)
+
+
+def candidate_issue(number, expected_sha256, output):
+    if not output.is_absolute():
+        raise ValueError("chemin de sortie absolu requis")
+    root = ROOT.resolve()
+    lexical = Path(os.path.abspath(output))
+    if lexical.is_relative_to(root) or output.resolve().is_relative_to(root):
+        raise ValueError("sortie dans le dépôt interdite")
+    raw, _, _ = issue_payload(number, expected_sha256)
+    with output.open("xb") as stream:
+        stream.write(raw)
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -186,8 +205,15 @@ def main():
     issue_args = sub.add_parser("merge-issue")
     issue_args.add_argument("number", type=int)
     issue_args.add_argument("--sha256", required=True, help="empreinte SHA-256 relue")
+    candidate_args = sub.add_parser("candidate-issue")
+    candidate_args.add_argument("number", type=int)
+    candidate_args.add_argument("--sha256", required=True)
+    candidate_args.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     try:
+        if args.command == "candidate-issue":
+            candidate_issue(args.number, args.sha256, args.output)
+            return 0
         allowed = allowed_builds()
         if args.command == "merge":
             merge(args.export, allowed)

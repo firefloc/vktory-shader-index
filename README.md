@@ -38,8 +38,7 @@ Le parcours par export offre la même revue avant publication.
 4. Exécuter `python3 catalogue.py check`, puis ouvrir une pull request avec les deux fichiers
    générés dans `docs/`. Indiquer brièvement les zones parcourues si cela aide la revue.
 
-Une contribution demande un compte GitHub. Les mainteneurs vérifient l'identité de version,
-le diff de la liste de clés et le résultat des contrôles avant fusion. Une modification de
+Une contribution demande un compte GitHub. Le catalogue fusionne uniquement les clés attestées par une machine de vérification pour le même build. Une modification de
 `builds.json` fait l'objet d'une revue distincte par les mainteneurs. Une fusion sur `main`
 déclenche la publication Pages. Le workflow de validation a un accès en lecture et ne
 possède aucun secret de publication.
@@ -50,11 +49,44 @@ n'ont pas leur place dans les contributions.
 
 ## Examiner un envoi du jeu
 
-Examiner l’issue, puis inscrire le build dans `builds.json` s’il a été vérifié et admis.
-Noter le SHA-256 affiché dans le titre de la proposition examinée. Sur une branche de revue,
-lancer `python3 catalogue.py merge-issue NUMERO --sha256 EMPREINTE_RELUE`, puis
-`python3 catalogue.py check`. Le premier outil vérifie que l’issue lue correspond à
-l’empreinte retenue, valide le build et prépare les fichiers locaux. Relire le diff et ouvrir
-une pull request portant `Closes #NUMERO`. La fusion publie l’index.
+Vérifier que le build est inscrit dans `builds.json`. Exporter le lot candidat dans un dossier
+privé en reprenant le SHA-256 de l’issue. Le contenu doit correspondre à cette empreinte.
+
+```bash
+python3 catalogue.py candidate-issue NUMERO --sha256 EMPREINTE --output /chemin/prive/proposition.json
+```
+
+### Certification et fusion du catalogue
+
+Sur une machine de vérification, exécuter VKtory sur le même build. Le compagnon sélectionne
+seulement les clés proposées dont la création du pipeline a réussi pendant une demande de dessin
+ou de calcul locale. Les clés non retrouvées restent candidates. Aucun fichier de jeu,
+cache ou journal de session n’est envoyé au dépôt.
+
+Depuis le checkout VKtory, certifier le lot candidat par rapport à des sessions locales
+terminées. Répéter `--run-dir` pour réunir plusieurs parcours sur le même build.
+
+```bash
+python3 tools/shader-index.py certify --candidate /chemin/prive/proposition.json \
+  --run-dir /chemin/prive/session/community --output /chemin/prive/confirmes.json
+```
+
+Dans le dépôt du catalogue, préparer un commit unique sur le `main` courant avec
+`python3 catalogue.py merge /chemin/prive/confirmes.json` et ouvrir la PR avec `Closes #NUMERO` si le lot est entièrement confirmé. Le vérificateur peut
+ensuite lancer la fusion avec le même SHA, sans approbation manuelle des clés.
+
+```bash
+signature=$(python3 merge_index.py sign "$pr" "$base" "$head" \
+  --confirmed /chemin/prive/confirmes.json --signing-key /chemin/prive/cle-verificateur)
+gh workflow run merge-index.yml --repo firefloc/vktory-shader-index --ref main \
+  -f "pull_request=$pr" -f "certified_head=$head" -f "signature=$signature"
+```
+
+L’attestation signée couvre le dépôt, la PR, la base, le commit, le build et toutes les clés
+ajoutées. GitHub utilise le registre des clés publiques de confiance. La clé privée reste
+sur la machine de vérification. La fusion accepte les ajouts pour un build enregistré
+et son sommaire généré. Un changement de base demande un nouveau commit et une nouvelle
+attestation. Une fois la fusion vérifiée, GitHub Pages reconstruit le site. Les inscriptions
+de builds et les changements de code suivent le parcours de PR habituel.
 
 Licence GPL-3.0. Le format v1 est celui du projet VKtory Tux AMD.
