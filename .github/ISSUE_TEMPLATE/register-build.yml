@@ -1,0 +1,26 @@
+name: Proposer une version de jeu
+description: Demander l’ajout d’un couple Title ID et build au registre VKtory.
+title: "Version à inscrire"
+body:
+  - type: markdown
+    attributes:
+      value: "Recopiez les deux valeurs depuis l’export JSON de l’overlay Shaders."
+  - type: input
+    id: title-id
+    attributes:
+      label: Title ID Xbox
+      description: Valeur title_id contenant 8 caractères hexadécimaux en minuscules.
+    validations:
+      required: true
+  - type: input
+    id: build
+    attributes:
+      label: Empreinte BLAKE3 du build
+      description: Valeur build contenant 64 caractères hexadécimaux en minuscules.
+    validations:
+      required: true
+  - type: input
+    id: game-version
+    attributes:
+      label: Nom du jeu et version affichée
+      description: Information facultative pour aider la revue.

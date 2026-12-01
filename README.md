@@ -21,7 +21,7 @@ l'index au démarrage. La clé de recherche réunit le Title ID Xbox et le BLAKE
    par défaut, le fichier est dans `$VKTORY_DATA/vktory-tux-amd/shader-index/export.json`.
 2. Créer un fork de ce dépôt et travailler sur une branche dédiée. Si le couple
    `title_id` / `build` est absent de `builds.json`, demander son inscription aux mainteneurs
-   dans une issue avec ces deux identifiants.
+   dans le [formulaire GitHub](https://github.com/firefloc/vktory-shader-index/issues/new?template=register-build.yml).
 3. Depuis le fork, exécuter `python3 catalogue.py merge /chemin/vers/export.json`.
    L'outil fusionne les nouvelles clés avec les clés publiques et génère le sommaire.
 4. Exécuter `python3 catalogue.py check`, puis ouvrir une pull request avec les deux fichiers
